@@ -503,9 +503,10 @@ async function printJob(job) {
     ? buildFloatBuffers(job)
     : buildReceiptBuffers({ ...job, lang: job.lang || 'en' })
 
-  // Daily summaries print once; order receipts print per-mode copies
-  // (takeaway = 3, delivery = 1 by default).
-  const copies = job.type === 'float'
+  // The server sets copies (Settings → Copies) by listing the job once per copy,
+  // marked with copiesLeft, so those print once here. Only jobs without it fall
+  // back to the per-mode copies below. Daily summaries always print once.
+  const copies = job.type === 'float' || job.copiesLeft != null
     ? 1
     : (job.orderMode === 'delivery' ? DELIVERY_COPIES : TAKEAWAY_COPIES)
 

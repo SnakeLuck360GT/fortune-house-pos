@@ -3,6 +3,7 @@ import HomeButton from '../components/HomeButton.jsx'
 import ReceiptPreview from '../components/ReceiptPreview.jsx'
 import { formatPrice } from '../utils/receiptFormatter.js'
 import PinModal from '../components/PinModal.jsx'
+import ReprintModal from '../components/ReprintModal.jsx'
 import { wakePrinter } from '../utils/wakePrinter.js'
 
 function statusBadge(status) {
@@ -111,7 +112,8 @@ function JobPreviewModal({ job, onClose }) {
   )
 }
 
-function JobCard({ job, onSelect, onRetry, t }) {
+function JobCard({ job, onSelect, onRetry, onReprint, t }) {
+  const reprinting = job.status === 'printed' && job.copiesLeft > 0
   const ts = new Date(job.timestamp)
   const timeStr = ts.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
   const dateStr = ts.toLocaleDateString('en-GB')
@@ -147,8 +149,18 @@ function JobCard({ job, onSelect, onRetry, t }) {
         <div className="queue-card__error">Error: {job.error}</div>
       )}
 
-      {job.warning && job.status === 'pending' && (
+      {job.warning && (job.status === 'pending' || reprinting) && (
         <div className="queue-card__warning">🧻 {job.warning}</div>
+      )}
+
+      {reprinting && (
+        <div className="queue-card__reprinting">🖨 Reprinting: {job.copiesLeft} left 正在重印</div>
+      )}
+
+      {job.status === 'printed' && (
+        <button className="queue-card__retry queue-card__reprint" onClick={e => { e.stopPropagation(); onReprint(job) }}>
+          🖨 {t.reprint}
+        </button>
       )}
 
       {job.status === 'failed' && (
@@ -167,6 +179,7 @@ export default function Queue({ onNavigate, settings, t }) {
   const [lastRefresh, setLastRefresh] = useState(null)
   const [selectedJob, setSelectedJob] = useState(null)
   const [showPin,     setShowPin]     = useState(false)
+  const [reprintJob,  setReprintJob]  = useState(null)
 
   const pin = settings?.pin || '1234'
 
@@ -213,8 +226,22 @@ export default function Queue({ onNavigate, settings, t }) {
     }
   }
 
+  // Throws on failure so the pop-up can say so
+  async function handleReprint(copies) {
+    const { jobId } = reprintJob
+    const res = await fetch(`${apiBase}/api/complete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jobId, reprint: copies }),
+    })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    wakePrinter(jobId)
+    setReprintJob(null)
+    fetchJobs()
+  }
+
   async function clearCompleted() {
-    const completed = jobs.filter(j => j.status === 'printed')
+    const completed = jobs.filter(j => j.status === 'printed' && !(j.copiesLeft > 0))
     await Promise.all(
       completed.map(j =>
         fetch(`${apiBase}/api/complete`, {
@@ -291,18 +318,22 @@ export default function Queue({ onNavigate, settings, t }) {
 
         {/* Pending first */}
         {pending.map(job => (
-          <JobCard key={job.jobId} job={job} onSelect={setSelectedJob} onRetry={handleRetry} t={t} />
+          <JobCard key={job.jobId} job={job} onSelect={setSelectedJob} onRetry={handleRetry} onReprint={setReprintJob} t={t} />
         ))}
         {failed.map(job => (
-          <JobCard key={job.jobId} job={job} onSelect={setSelectedJob} onRetry={handleRetry} t={t} />
+          <JobCard key={job.jobId} job={job} onSelect={setSelectedJob} onRetry={handleRetry} onReprint={setReprintJob} t={t} />
         ))}
         {printed.map(job => (
-          <JobCard key={job.jobId} job={job} onSelect={setSelectedJob} onRetry={handleRetry} t={t} />
+          <JobCard key={job.jobId} job={job} onSelect={setSelectedJob} onRetry={handleRetry} onReprint={setReprintJob} t={t} />
         ))}
       </div>
 
       {selectedJob && (
         <JobPreviewModal job={selectedJob} onClose={() => setSelectedJob(null)} />
+      )}
+
+      {reprintJob && (
+        <ReprintModal job={reprintJob} onConfirm={handleReprint} onCancel={() => setReprintJob(null)} />
       )}
 
       {showPin && (

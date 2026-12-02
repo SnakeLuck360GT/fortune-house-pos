@@ -27,6 +27,11 @@
   status = 200
 
 [[redirects]]
+  from = "/api/copies"
+  to = "/.netlify/functions/copies"
+  status = 200
+
+[[redirects]]
   from = "/api/translate"
   to = "/.netlify/functions/translate"
   status = 200

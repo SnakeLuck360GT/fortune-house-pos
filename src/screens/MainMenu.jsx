@@ -117,6 +117,8 @@ export default function MainMenu({ onNavigate, t, settings }) {
       const todayStr = new Date().toLocaleDateString('en-GB')
       const todaysJobs = (data.jobs || []).filter(j => {
         if (j.status !== 'printed') return false
+        // Not sales: printed daily summaries and test prints
+        if (j.type === 'float' || String(j.jobId).startsWith('TEST-')) return false
         return new Date(j.timestamp).toLocaleDateString('en-GB') === todayStr
       })
 

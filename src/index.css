@@ -1818,6 +1818,26 @@ mark {
   background: rgba(239,68,68,0.2);
 }
 
+.queue-card__reprint {
+  background: var(--bg-card);
+  color: var(--text-primary);
+  border-color: var(--border-visible);
+}
+.queue-card__reprint:hover { background: var(--bg-hover); }
+
+.queue-card__reprinting {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--accent-gold);
+}
+
+.copies-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 0;
+}
+
 .queue-empty {
   display: flex;
   flex-direction: column;

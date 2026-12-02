@@ -1,4 +1,5 @@
 import { getStore } from '@netlify/blobs'
+import { copyFailed } from '../../netlify-lib/copies.js'
 
 const blobStore = () => getStore({
   name: 'print-jobs',
@@ -49,9 +50,7 @@ export const handler = async (event) => {
     if (warning !== undefined) {
       job.warning = warning || null
     } else {
-      job.status   = 'failed'
-      job.error    = error || 'Unknown printer error'
-      job.failedAt = Date.now()
+      copyFailed(job, error || 'Unknown printer error')
     }
 
     await store.set(`job:${jobId}`, JSON.stringify(job))

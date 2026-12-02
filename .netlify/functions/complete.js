@@ -1,4 +1,5 @@
 import { getStore } from '@netlify/blobs'
+import { copyPrinted, retry, addReprints, clampCopies } from '../../netlify-lib/copies.js'
 
 const blobStore = () => getStore({
   name: 'print-jobs',
@@ -13,7 +14,7 @@ const CORS = {
   'Content-Type': 'application/json',
 }
 
-// Handles: mark as printed, reset to pending (retry), or delete (clear completed)
+// Handles: one copy printed, reset to pending (retry), reprint n copies, or delete (clear completed)
 export const handler = async (event) => {
   if (event.httpMethod === 'OPTIONS') {
     return { statusCode: 204, headers: CORS, body: '' }
@@ -30,7 +31,7 @@ export const handler = async (event) => {
     return { statusCode: 400, headers: CORS, body: JSON.stringify({ error: 'Invalid JSON' }) }
   }
 
-  const { jobId, resetToPending, delete: shouldDelete } = body
+  const { jobId, resetToPending, reprint, delete: shouldDelete } = body
 
   if (!jobId) {
     return { statusCode: 400, headers: CORS, body: JSON.stringify({ error: 'jobId required' }) }
@@ -58,10 +59,17 @@ export const handler = async (event) => {
     }
 
     const job = JSON.parse(raw)
-    job.status = resetToPending ? 'pending' : 'printed'
-    job.error  = null
-    job.warning = null
-    job.printedAt = resetToPending ? null : Date.now()
+    if (reprint !== undefined) {
+      const copies = clampCopies(reprint, 0)
+      if (!copies || job.status !== 'printed') {
+        return { statusCode: 400, headers: CORS, body: JSON.stringify({ error: 'Only printed jobs can be reprinted' }) }
+      }
+      addReprints(job, copies)
+    } else if (resetToPending) {
+      retry(job)
+    } else {
+      copyPrinted(job)
+    }
 
     await store.set(`job:${jobId}`, JSON.stringify(job))
 

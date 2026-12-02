@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import HomeButton from '../components/HomeButton.jsx'
 import ReceiptPreview from '../components/ReceiptPreview.jsx'
 import PinModal from '../components/PinModal.jsx'
+import CopiesStepper from '../components/CopiesStepper.jsx'
 import { wakePrinter } from '../utils/wakePrinter.js'
 
 const SAMPLE_ITEMS = [
@@ -24,7 +25,54 @@ export default function Settings({ onNavigate, settings, onSaveSettings, lang, s
   const [newPin,      setNewPin]      = useState('')
   const [pinMsg,      setPinMsg]      = useState(null)
 
+  const [copies,      setCopies]      = useState(null)   // { takeaway, delivery }, kept on the server
+  const [copiesBusy,  setCopiesBusy]  = useState(false)
+  const [copiesError, setCopiesError] = useState(null)
+
   const pin = settings?.pin || '1234'
+
+  // Copies live on the server, so a change here reaches every tablet. Read on
+  // unlock rather than per keystroke of the printer URL.
+  useEffect(() => {
+    if (unlocked) loadCopies()
+  }, [unlocked])
+
+  async function copiesRequest(options) {
+    const base = printerUrl.trim() || window.location.origin
+    const res = await fetch(`${base}/api/copies`, options)
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const data = await res.json()
+    setCopies(data.copies)
+  }
+
+  async function loadCopies() {
+    setCopiesError(null)
+    try { await copiesRequest() }
+    catch (err) {
+      console.error('Copies load failed:', err)
+      setCopiesError('Could not load copies. Check the printer URL. 无法读取份数')
+    }
+  }
+
+  async function updateCopies(mode, n) {
+    const previous = copies
+    setCopies({ ...copies, [mode]: n })
+    setCopiesBusy(true)
+    setCopiesError(null)
+    try {
+      await copiesRequest({
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ [mode]: n }),
+      })
+    } catch (err) {
+      console.error('Copies save failed:', err)
+      setCopies(previous)
+      setCopiesError('Not saved. Try again. 未保存，请重试')
+    } finally {
+      setCopiesBusy(false)
+    }
+  }
 
   function updatePrinterUrl(val) {
     setPrinterUrl(val)
@@ -50,6 +98,7 @@ export default function Settings({ onNavigate, settings, onSaveSettings, lang, s
           discount:    0,
           tableNumber: tableNumber || 'Test',
           timestamp:   Date.now(),
+          copies:      1,
         }),
       })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -200,6 +249,24 @@ export default function Settings({ onNavigate, settings, onSaveSettings, lang, s
             <button className="settings-btn settings-btn--gold" onClick={() => unlocked && testPrint()} disabled={sending || !unlocked} style={{ marginTop: 8 }}>
               {sending ? '⏳ Sending…' : t.testPrint}
             </button>
+          </div>
+
+          {/* Copies */}
+          <div className="settings-section">
+            <h2>Copies per order 每单打印份数</h2>
+            {[
+              { mode: 'takeaway', label: '🛍 Takeaway 外卖自取' },
+              { mode: 'delivery', label: '🛵 Delivery 送餐' },
+            ].map(({ mode, label }) => (
+              <div key={mode} className="copies-row">
+                <span>{label}</span>
+                {copies
+                  ? <CopiesStepper value={copies[mode]} onChange={n => updateCopies(mode, n)} disabled={!unlocked || copiesBusy} />
+                  : <span style={{ color: 'var(--text-muted)' }}>—</span>}
+              </div>
+            ))}
+            {copiesError && <div className="settings-status settings-status--error" style={{ marginTop: 8 }}>{copiesError}</div>}
+            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 6 }}>Applies to every tablet, from the next order.</div>
           </div>
 
           {/* Order */}

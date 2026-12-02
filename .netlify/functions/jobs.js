@@ -1,4 +1,5 @@
 import { getStore } from '@netlify/blobs'
+import { copiesToPrint } from '../../netlify-lib/copies.js'
 
 const blobStore = () => getStore({
   name: 'print-jobs',
@@ -50,7 +51,10 @@ export const handler = async (event) => {
       .filter(Boolean)
       .sort((a, b) => b.createdAt - a.createdAt)
 
-    if (statusFilter !== 'all') {
+    if (statusFilter === 'pending') {
+      // The Pi's work list: one entry per copy still to print, reprints included
+      filtered = filtered.flatMap(j => Array(copiesToPrint(j)).fill(j))
+    } else if (statusFilter !== 'all') {
       filtered = filtered.filter(j => j.status === statusFilter)
     }
 

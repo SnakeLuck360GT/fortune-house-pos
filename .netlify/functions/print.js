@@ -1,4 +1,5 @@
 import { getStore } from '@netlify/blobs'
+import { loadCopies, clampCopies, DEFAULT_COPIES } from '../../netlify-lib/copies.js'
 
 const blobStore = () => getStore({
   name: 'print-jobs',
@@ -31,7 +32,7 @@ export const handler = async (event) => {
 
   const {
     orderId, items, total, discount, deliveryFee, tableNumber, timestamp,
-    type, floatSummary, orderMode, deliveryInfo, lang, customerName, phone,
+    type, floatSummary, orderMode, deliveryInfo, lang, customerName, phone, copies,
   } = body
 
   if (!items || !Array.isArray(items) || items.length === 0) {
@@ -62,6 +63,16 @@ export const handler = async (event) => {
 
   try {
     const store = blobStore()
+
+    // Daily summaries print once; orders print the copies set in Settings
+    // (or an explicit `copies`, e.g. the test print).
+    if (job.type === 'float') {
+      job.copiesLeft = 1
+    } else {
+      const setting = await loadCopies(store).catch(() => DEFAULT_COPIES)
+      const mode = job.orderMode === 'delivery' ? 'delivery' : 'takeaway'
+      job.copiesLeft = clampCopies(copies, setting[mode])
+    }
 
     // Save the job itself
     await store.set(`job:${jobId}`, JSON.stringify(job))
