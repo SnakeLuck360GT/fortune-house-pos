@@ -104,7 +104,10 @@ function JobPreviewModal({ job, onClose }) {
               deliveryFee={job.deliveryFee}
               orderMode={job.orderMode}
               deliveryInfo={job.deliveryInfo}
+              phone={job.phone}
+              customerName={job.customerName}
               orderId={job.orderId}
+              timestamp={job.timestamp}
             />
         }
       </div>

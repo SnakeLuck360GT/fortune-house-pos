@@ -1,7 +1,9 @@
 import { buildReceiptLines } from '../utils/receiptFormatter.js'
 
-export default function ReceiptPreview({ items, total, tableNumber, discount, deliveryFee, orderMode, deliveryInfo, phone, customerName, orderId }) {
-  const lines = buildReceiptLines({ items, total, tableNumber, discount, deliveryFee, orderMode, deliveryInfo, phone, customerName, timestamp: Date.now() })
+// `timestamp`: when the order was placed (queue / reprint previews). Left out
+// for a live order that hasn't been sent yet, which shows the time now.
+export default function ReceiptPreview({ items, total, tableNumber, discount, deliveryFee, orderMode, deliveryInfo, phone, customerName, orderId, timestamp }) {
+  const lines = buildReceiptLines({ items, total, tableNumber, discount, deliveryFee, orderMode, deliveryInfo, phone, customerName, timestamp: timestamp ?? Date.now() })
 
   return (
     <div className="receipt-preview">
