@@ -1,5 +1,6 @@
 import { getStore } from '@netlify/blobs'
 import { loadCopies, clampCopies, DEFAULT_COPIES } from '../../netlify-lib/copies.js'
+import { wakePi } from '../../netlify-lib/wake.js'
 
 const blobStore = () => getStore({
   name: 'print-jobs',
@@ -88,6 +89,8 @@ export const handler = async (event) => {
     // Keep index bounded to last 200 jobs
     if (index.length > 200) index = index.slice(-200)
     await store.set('index', JSON.stringify(index))
+
+    await wakePi(jobId)   // backup to the browser's wake-up
 
     return {
       statusCode: 200,

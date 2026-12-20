@@ -6,9 +6,13 @@
 export const NTFY_URL   = import.meta.env.VITE_NTFY_URL   || 'https://ntfy.sh'
 export const NTFY_TOPIC = import.meta.env.VITE_NTFY_TOPIC || 'fortunehouse-print-VuobJYS9XKBh'
 
-export function wakePrinter(jobId = '') {
-  // Fire-and-forget: the job is already queued, and the Pi's fallback poll
-  // will still pick it up if this notification is lost.
-  fetch(`${NTFY_URL}/${NTFY_TOPIC}`, { method: 'POST', body: String(jobId) })
-    .catch(err => console.warn('Printer wake-up failed:', err))
+export function wakePrinter(jobId = '', attempt = 1) {
+  // Fire-and-forget: the job is already queued, and the Netlify function sends
+  // its own wake-up too. One retry after 2s if this one doesn't get through.
+  fetch(`${NTFY_URL}/${NTFY_TOPIC}`, { method: 'POST', body: String(jobId), keepalive: true })
+    .then(res => { if (!res.ok) throw new Error(`ntfy ${res.status}`) })
+    .catch(err => {
+      console.warn('Printer wake-up failed:', err.message || err)
+      if (attempt < 2) setTimeout(() => wakePrinter(jobId, attempt + 1), 2000)
+    })
 }

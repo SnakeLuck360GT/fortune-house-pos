@@ -1,5 +1,6 @@
 import { getStore } from '@netlify/blobs'
 import { copyPrinted, retry, addReprints, clampCopies } from '../../netlify-lib/copies.js'
+import { wakePi } from '../../netlify-lib/wake.js'
 
 const blobStore = () => getStore({
   name: 'print-jobs',
@@ -72,6 +73,9 @@ export const handler = async (event) => {
     }
 
     await store.set(`job:${jobId}`, JSON.stringify(job))
+
+    // A reprint or retry puts copies back in the Pi's list: tell it now
+    if (reprint !== undefined || resetToPending) await wakePi(jobId)
 
     return {
       statusCode: 200,
