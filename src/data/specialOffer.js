@@ -4,7 +4,7 @@
 // Each main comes with a choice of sauce and a choice of rice/chips.
 // Optional add-ons: aromatic crispy duck (¼ / ½) and soups (£3 each).
 
-import { notesCharge, dishLines, tallyLines } from './noteOptions.js'
+import { notesCharge, dishBlock, tallyLines } from './noteOptions.js'
 
 export const OFFER_ID         = 'so01'
 export const PRICE_PER_PERSON = 12
@@ -103,17 +103,17 @@ export function buildOfferItems({ people, persons, duckId, soups }) {
   // Side dish for each person. Starter / price recap omitted to cut clutter;
   // repeated choices collapse into "… ×n".
   // Each person has a main note and a side note; a swap prints right under the
-  // dish its note is on (see dishLines).
+  // dish its note is on: same line when it fits (see dishBlock).
   const mainZh = [], mainEn = [], sideZh = [], sideEn = []
   persons.forEach((p) => {
     const main  = byId(MAINS, p.mainId)
     const sauce = byId(SAUCES, effectiveSauceId(main, p.sauceId))
     const rice  = byId(RICE_OPTIONS, p.riceId)
     const dish  = offerDishName(main, sauce)
-    mainZh.push(dishLines(dish.zh, p.note, 'zh'))
-    mainEn.push(dishLines(dish.en, p.note, 'en'))
-    sideZh.push(dishLines(rice?.zh ?? '?', p.sideNote, 'zh'))
-    sideEn.push(dishLines(stripParen(rice?.en ?? '?'), p.sideNote, 'en'))
+    const m = dishBlock(dish.zh, dish.en, p.note)
+    const s = dishBlock(rice?.zh ?? '?', stripParen(rice?.en ?? '?'), p.sideNote)
+    mainZh.push(m.zh); mainEn.push(m.en)
+    sideZh.push(s.zh); sideEn.push(s.en)
   })
   // Mixed starter platter shown at the very top, separated from the mains by a
   // rule (Chinese block only; the English block stays compact). No 主菜:/配菜:

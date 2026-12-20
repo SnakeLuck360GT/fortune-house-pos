@@ -1,5 +1,5 @@
 import { RESTAURANT_NAME, RESTAURANT_NAME_ZH } from '../data/menu.js'
-import { NOTE_OPTIONS } from '../data/noteOptions.js'
+import { NOTE_OPTIONS, splitSwaps, fitSwaps, wrapEn } from '../data/noteOptions.js'
 
 const LINE_WIDTH = 32
 
@@ -43,33 +43,57 @@ function parseNoteLines(note, noteEn) {
     .map((zh, i) => ({ prefix: zh.startsWith('不') ? '-' : '+', zh, en: ZH_TO_EN[zh] ?? en[i] ?? zh }))
 }
 
-// Swaps ("换召条→脆面", maybe "+£1.50") come out of the note and become their own
-// big line under the dish, "SWAP 召条 → 脆面", with a small English line after.
-// They ride in `details` (the set-meal breakdown lines), which the Pi already
-// prints, so nothing needs changing on the Pi. Applied to the job before it is
-// sent, and to the preview; running it twice changes nothing.
-const SWAP_RE    = /^换\s*(.+?)\s*→\s*(.+?)(?:\s*\+£(\d+(?:\.\d+)?))?$/
-const SWAP_EN_RE = /^Swap (.+?) for (.+?)(?: \+£[\d.]+)?$/
+// Swaps ("换召条→脆面", maybe "+£1.50") come out of the note and are applied to
+// the ticket (see fitSwaps): the swapped thing is replaced where it already
+// appears — the dish name, or one of its Chinese breakdown lines — otherwise
+// written out as "SWAP 召条 → 脆面", on the dish line if it fits or as its own
+// big line under the dish (in `details`, which the Pi already prints, so nothing
+// changes on the Pi). Applied to the job before it is sent, and to the preview;
+// running it twice changes nothing.
+const SWAP_RE = /^换\s*(.+?)\s*→\s*(.+?)(?:\s*\+£(\d+(?:\.\d+)?))?$/
 export function swapsToLines(items) {
   return (items || []).map(item => {
     const zh = noteParts(item.note)
     if (!zh.some(p => SWAP_RE.test(p))) return item
     const en = noteParts(item.noteEn)
-    const keepZh = [], keepEn = [], big = [], small = []
+    const keepZh = [], keepEn = [], swapParts = []
     zh.forEach((part, i) => {
-      const m = SWAP_RE.exec(part)
-      if (!m) { keepZh.push(part); keepEn.push(en[i] ?? part); return }
-      const [, from, to, price] = m
-      const [, fromEn = from, toEn = to] = SWAP_EN_RE.exec(en[i] || '') || []
-      const charge = price ? ` (£${Number(price).toFixed(2)})` : ''
-      big.push({ text: `SWAP ${from} → ${to}${charge}`, big: true })
-      small.push({ text: `Swap ${fromEn} → ${toEn}${charge}`, big: false })
+      if (SWAP_RE.test(part)) { swapParts.push(part); return }
+      keepZh.push(part); keepEn.push(en[i] ?? part)
     })
+    const swaps = splitSwaps(swapParts.join(', ')).swaps
+    // The line the Pi prints: "<qty>× <nameZh><zhTag>" — work out the tag here
+    const rest = { ...item, note: keepZh.join(', '), noteEn: keepEn.join(', ') }
+    const { zhTag, enTag, own } = splitNotes(rest)
+    const qty = item.peopleQty ?? item.quantity ?? 1
+    const prefix = `${item.isOfferExtra ? '+' : ''}${item.qtyLabel ?? `${qty}×`} `
+    const nameZh = item.nameZh || item.nameEn
+    // The item's Chinese breakdown lines (set meals, duck…) can hold the swapped thing too
+    const details = (item.details || []).map(d => ({ ...d }))
+    const replaceElsewhere = s => {
+      const d = details.find(d => !d.rule && (d.big || d.zh) && d.text.includes(s.from))
+      if (!d) return false
+      d.text = d.text.replace(s.from, s.to)
+      const e = details.find(x => !x.rule && !x.big && !x.zh && x.text.includes(s.fromEn))
+      if (e) e.text = e.text.replace(s.fromEn, s.toEn)
+      return true
+    }
+    const f = fitSwaps({ zh: `${nameZh}${zhTag}`, en: `${item.nameEn}${enTag}`, zhName: nameZh, enName: item.nameEn, swaps, prefix, replaceElsewhere })
+    const extra = [
+      ...f.ownZh.map(text => ({ text, big: true })),
+      ...f.ownEn.flatMap(t => wrapEn(t).map(text => ({ text, big: false }))),
+    ]
+    const lineChanged = f.zh !== `${nameZh}${zhTag}`
+    if (!lineChanged) return { ...rest, details: [...details, ...extra] }
+    // The dish line changed: the name now carries the bracketed notes too, and
+    // only the notes that print on their own lines stay in the note.
     return {
-      ...item,
-      note:    keepZh.join(', '),
-      noteEn:  keepEn.join(', '),
-      details: [...(item.details || []), ...big, ...small],
+      ...rest,
+      nameZh:  f.zh,
+      nameEn:  f.en,
+      note:    own.map(n => n.zh).join(', '),
+      noteEn:  own.map(n => n.en).join(', '),
+      details: [...details, ...extra],
     }
   })
 }

@@ -17,9 +17,8 @@ export function parseSwap(part) {
 }
 export const isSwapNote = part => !!parseSwap(part)
 
-// Set menus print a swap as its own line straight under the dish whose note it
-// is on ("白饭" then "SWAP 白饭 → 脆面"), not in brackets. Returns the note
-// without its swaps, plus one { zh, en } line per swap.
+// Returns a note without its swaps, plus each swap:
+// { from, to, fromEn, toEn, zh: "SWAP 白饭 → 脆面 (£1.00)", en: "Swap Boiled Rice → Crispy Noodle (£1.00)" }.
 export function splitSwaps(note) {
   const parts = String(note || '').split(/[,，]\s*/).map(s => s.trim()).filter(Boolean)
   const names = dishZhToEn()
@@ -27,21 +26,88 @@ export function splitSwaps(note) {
     rest:  parts.filter(p => !isSwapNote(p)).join(', '),
     swaps: parts.filter(isSwapNote).map(p => {
       const { from, to, price } = parseSwap(p)
+      const fromEn = names[from] || from, toEn = names[to] || to
       const charge = price > 0 ? ` (£${price.toFixed(2)})` : ''
       return {
+        from, to, fromEn, toEn,
         zh: `SWAP ${from} → ${to}${charge}`,
-        en: `Swap ${names[from] || from} → ${names[to] || to}${charge}`,
+        en: `Swap ${fromEn} → ${toEn}${charge}`,
       }
     }),
   }
 }
 
-// One set-menu dish as printed: its name (+ other notes in brackets), then its
-// swap lines. Identical dishes collapse into "name ×n" with the lines kept once.
-export function dishLines(name, note, lang) {
+// ─── Printing a swap ─────────────────────────────────────────────────────────
+// Where the swapped thing is already on the ticket, it is simply replaced: side
+// 白饭 → 脆面 prints "脆面", 中式叉烧 with 叉烧 → 鸡 prints "中式鸡". Only when it
+// isn't there is the swap written out, "SWAP 召条 → 脆面": on the dish's own
+// line if the whole line still fits, otherwise on its own line underneath.
+//
+// A big Chinese line holds 23 columns (47 ÷ 2, double width). The printer runs
+// in GB2312 mode (USE_GB2312 on the Pi): a Chinese character, ×, → or £ takes
+// 2 columns, plain letters and digits 1 — the same count the Pi wraps by.
+export const ZH_LINE_COLS = 23
+export const zhCols = s => [...String(s)].reduce((n, ch) => n + (ch.charCodeAt(0) < 0x80 ? 1 : 2), 0)
+
+// Small English lines under a dish aren't wrapped by the Pi, so the printer
+// breaks them mid-word ("Whol / e"). Split them at spaces first: 45 columns
+// after the Pi's 2-space indent, continuation lines indented 2 more.
+export const EN_LINE_COLS = 45
+export function wrapEn(text, cols = EN_LINE_COLS) {
+  const lines = []
+  let cur = ''
+  for (const word of String(text).split(' ')) {
+    const limit = lines.length ? cols - 2 : cols
+    if (cur && (cur + ' ' + word).length > limit) { lines.push(cur); cur = word }
+    else cur = cur ? `${cur} ${word}` : word
+  }
+  if (cur) lines.push(cur)
+  return lines.map((l, i) => (i ? `  ${l}` : l))
+}
+
+// zh / en: the dish line so far (name + bracketed notes); zhName / enName: the
+// bare names at its start; prefix: what the printer puts before it ("1× ");
+// replaceElsewhere(swap): optional, tries the item's other lines (returns true
+// if it replaced there). Returns { zh, en, ownZh: [], ownEn: [] } — the line,
+// plus written-out swaps that didn't fit on it.
+export function fitSwaps({ zh, en, zhName, enName, swaps, prefix = '', replaceElsewhere }) {
+  const ownZh = [], ownEn = []
+  for (const s of swaps) {
+    if (zhName.includes(s.from)) {
+      const newZh = zhName.replace(s.from, s.to)
+      zh = newZh + zh.slice(zhName.length)
+      zhName = newZh
+      if (enName.includes(s.fromEn)) {
+        const newEn = enName.replace(s.fromEn, s.toEn)
+        en = newEn + en.slice(enName.length)
+        enName = newEn
+      } else {
+        en = `${en} (${s.en})`
+      }
+    } else if (replaceElsewhere?.(s)) {
+      // swapped in another of the item's lines
+    } else if (!ownZh.length && zhCols(`${prefix}${zh} ${s.zh}`) <= ZH_LINE_COLS) {
+      zh = `${zh} ${s.zh}`
+      en = `${en} (${s.en})`
+    } else {
+      ownZh.push(s.zh)
+      ownEn.push(s.en)
+    }
+  }
+  return { zh, en, ownZh, ownEn }
+}
+
+// One set-menu dish as printed: its name (+ other notes in brackets), with its
+// swaps applied (see fitSwaps). Identical dishes collapse into "name ×n" (see
+// tallyLines).
+export function dishBlock(nameZh, nameEn, note) {
   const { rest, swaps } = splitSwaps(note)
-  const tail = rest ? ` (${lang === 'en' ? translateNoteToEn(rest) : rest})` : ''
-  return [`${name}${tail}`, ...swaps.map(s => s[lang])]
+  const f = fitSwaps({
+    zh: `${nameZh}${rest ? ` (${rest})` : ''}`,
+    en: `${nameEn}${rest ? ` (${translateNoteToEn(rest)})` : ''}`,
+    zhName: nameZh, enName: nameEn, swaps,
+  })
+  return { zh: [f.zh, ...f.ownZh], en: [f.en, ...f.ownEn] }
 }
 export function tallyLines(entries) {
   const order = [], counts = new Map()

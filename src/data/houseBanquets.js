@@ -2,7 +2,7 @@
 // crispy duck are included for the table; each person chooses one soup and one
 // main course. Everything is served with Young Chow Fried Rice.
 
-import { notesCharge, dishLines, tallyLines } from './noteOptions.js'
+import { notesCharge, dishBlock, tallyLines } from './noteOptions.js'
 import { sauceById, sauceDishName } from './houseDishes.js'
 
 export const MIN_PEOPLE = 2
@@ -141,9 +141,9 @@ export function buildBanquetItem({ banquet, people, persons }) {
     const main = banquetMainName(byId(banquet.mains, p.mainId), p.sauceId)
     soupZh.push(soup?.zh ?? '?')
     soupEn.push(soup?.en ?? '?')
-    // The note is on the main; a swap prints right under it (see dishLines)
-    mainZh.push(dishLines(main?.zh ?? '?', p.note, 'zh'))
-    mainEn.push(dishLines(main?.en ?? '?', p.note, 'en'))
+    // The note is on the main; a swap goes on its line when it fits (see dishBlock)
+    const m = dishBlock(main?.zh ?? '?', main?.en ?? '?', p.note)
+    mainZh.push(m.zh); mainEn.push(m.en)
   })
 
   // Shared starters listed under Soups, after the per-person soup choices:
