@@ -4,7 +4,7 @@
 // Each main comes with a choice of sauce and a choice of rice/chips.
 // Optional add-ons: aromatic crispy duck (¼ / ½) and soups (£3 each).
 
-import { notesCharge, dishBlock, tallyLines } from './noteOptions.js'
+import { translateNoteToEn, notesCharge } from './noteOptions.js'
 
 export const OFFER_ID         = 'so01'
 export const PRICE_PER_PERSON = 12
@@ -66,6 +66,17 @@ export const SOUPS = [
 
 const byId = (list, id) => list.find(x => x.id === id)
 
+// Collapse repeated identical lines into "text ×n" (original order preserved).
+function tally(list) {
+  const order = []
+  const counts = new Map()
+  for (const t of list) {
+    if (!counts.has(t)) order.push(t)
+    counts.set(t, (counts.get(t) || 0) + 1)
+  }
+  return order.map(t => (counts.get(t) > 1 ? `${t} ×${counts.get(t)}` : t))
+}
+
 // Resolve the sauce that applies to a person's main (honours forcedSauceId).
 export function effectiveSauceId(main, chosenSauceId) {
   if (!main) return chosenSauceId
@@ -102,18 +113,17 @@ export function buildOfferItems({ people, persons, duckId, soups }) {
   // Trimmed kitchen ticket: grouped Mains (sauce+meat per person, e.g. 士召鸡肉) then the
   // Side dish for each person. Starter / price recap omitted to cut clutter;
   // repeated choices collapse into "… ×n".
-  // Each person has a main note and a side note; a swap prints right under the
-  // dish its note is on: same line when it fits (see dishBlock).
   const mainZh = [], mainEn = [], sideZh = [], sideEn = []
   persons.forEach((p) => {
     const main  = byId(MAINS, p.mainId)
     const sauce = byId(SAUCES, effectiveSauceId(main, p.sauceId))
     const rice  = byId(RICE_OPTIONS, p.riceId)
+    const note  = p.note?.trim()
     const dish  = offerDishName(main, sauce)
-    const m = dishBlock(dish.zh, dish.en, p.note)
-    const s = dishBlock(rice?.zh ?? '?', stripParen(rice?.en ?? '?'), p.sideNote)
-    mainZh.push(m.zh); mainEn.push(m.en)
-    sideZh.push(s.zh); sideEn.push(s.en)
+    mainZh.push(`${dish.zh}${note ? ` (${note})` : ''}`)
+    mainEn.push(`${dish.en}${note ? ` (${translateNoteToEn(note)})` : ''}`)
+    sideZh.push(rice?.zh ?? '?')
+    sideEn.push(stripParen(rice?.en ?? '?'))
   })
   // Mixed starter platter shown at the very top, separated from the mains by a
   // rule (Chinese block only; the English block stays compact). No 主菜:/配菜:
@@ -122,13 +132,13 @@ export function buildOfferItems({ people, persons, duckId, soups }) {
   const details = [
     { text: '拼盘', big: true },
     RULE,
-    ...tallyLines(mainZh).map(text => ({ text, big: true })),
-    ...tallyLines(sideZh).map(text => ({ text, big: true })),
+    ...tally(mainZh).map(text => ({ text, big: true })),
+    ...tally(sideZh).map(text => ({ text, big: true })),
     { text: 'Mix Platter', big: false },
     { text: 'Mains:', big: false, header: true },
-    ...tallyLines(mainEn).map(text => ({ text: `  ${text}`, big: false })),
+    ...tally(mainEn).map(text => ({ text: `  ${text}`, big: false })),
     { text: 'Side dish:', big: false, header: true },
-    ...tallyLines(sideEn).map(text => ({ text: `  ${text}`, big: false })),
+    ...tally(sideEn).map(text => ({ text: `  ${text}`, big: false })),
   ]
 
   const sideExtras = persons.reduce((s, p) => s + (byId(RICE_OPTIONS, p.riceId)?.extra || 0), 0)

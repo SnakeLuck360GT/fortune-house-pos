@@ -1,8 +1,7 @@
 import { useState, useRef } from 'react'
 import { useLanguage } from '../hooks/useLanguage.js'
-import { getItemNotes, isSwapNote, parseSwap, swapToEn } from '../data/noteOptions.js'
+import { getItemNotes } from '../data/noteOptions.js'
 import { formatPrice } from '../utils/receiptFormatter.js'
-import SwapModal from './SwapModal.jsx'
 
 function noteParts(note) {
   if (!note) return []
@@ -12,13 +11,11 @@ function parseSelected(note, options) {
   const parts = noteParts(note)
   return options.filter(opt => parts.includes(opt.zh)).map(opt => opt.id)
 }
-// Anything in the note that isn't a known preset or a swap is the free-text custom note.
+// Anything in the note that isn't a known preset is the free-text custom note.
 function parseCustom(note, options) {
   const preset = new Set(options.map(o => o.zh))
-  return noteParts(note).filter(p => !preset.has(p) && !isSwapNote(p)).join(', ')
+  return noteParts(note).filter(p => !preset.has(p)).join(', ')
 }
-const parseSwaps = note => noteParts(note).filter(isSwapNote)
-const swapsPrice = swaps => swaps.reduce((s, sw) => s + (parseSwap(sw)?.price || 0), 0)
 const presetPrice = (ids, options) =>
   options.filter(o => ids.includes(o.id)).reduce((s, o) => s + (o.price || 0), 0)
 
@@ -50,13 +47,11 @@ export default function NoteModal({ item, currentNote, currentNotePrice, onConfi
   const options = [...specific, ...universal]
   const [selected, setSelected]     = useState(() => parseSelected(currentNote, options))
   const [customText, setCustomText] = useState(() => parseCustom(currentNote, options))
-  // The stored notePrice includes priced presets and paid swaps; the box shows only the custom part.
+  // The stored notePrice includes priced presets; the box shows only the custom part.
   const [customPrice, setCustomPrice] = useState(() => {
-    const own = (currentNotePrice || 0) - presetPrice(parseSelected(currentNote, options), options) - swapsPrice(parseSwaps(currentNote))
+    const own = (currentNotePrice || 0) - presetPrice(parseSelected(currentNote, options), options)
     return own > 0 ? String(Math.round(own * 100) / 100) : ''
   })
-  const [swaps, setSwaps]           = useState(() => parseSwaps(currentNote))
-  const [swapOpen, setSwapOpen]     = useState(false)
   const [kbLang, setKbLang]         = useState('en')
   const inputRef = useRef(null)
   const isZh = lang === 'zh'
@@ -97,15 +92,14 @@ export default function NoteModal({ item, currentNote, currentNotePrice, onConfi
       .map(opt => opt.zh)
       .join(', ')
     const custom = customText.trim()
-    const note = [presetNote, ...swaps, custom].filter(Boolean).join(', ')
-    const notePrice = presetPrice(selected, options) + swapsPrice(swaps) + Math.max(0, parseFloat(customPrice) || 0)
+    const note = [presetNote, custom].filter(Boolean).join(', ')
+    const notePrice = presetPrice(selected, options) + Math.max(0, parseFloat(customPrice) || 0)
     onConfirm(note, notePrice)
   }
 
-  const count = selected.length + swaps.length + (customText.trim() ? 1 : 0)
+  const count = selected.length + (customText.trim() ? 1 : 0)
 
   return (
-    <>
     <div className="overlay" onClick={onCancel}>
       <div className="modal note-modal" onClick={e => e.stopPropagation()}>
         <h2 style={{ marginBottom: 4 }}>
@@ -141,36 +135,6 @@ export default function NoteModal({ item, currentNote, currentNotePrice, onConfi
                     ))}
                   </div>
                 )}
-              </div>
-            )
-          })}
-        </div>
-
-        {/* Swap one dish for another, picked from the menu */}
-        <div className="note-swap">
-          <button type="button" className="note-swap__btn" onClick={() => setSwapOpen(true)}>
-            <span className="note-swap__icon">⇄</span>
-            {isZh
-              ? <span>换菜 <span className="note-swap__box" /> 换成 <span className="note-swap__box" /></span>
-              : <span>Swap <span className="note-swap__box" /> for <span className="note-swap__box" /></span>}
-          </button>
-          {swaps.map((sw, i) => {
-            const { from, to, price } = parseSwap(sw)
-            return (
-              <div key={`${sw}-${i}`} className="note-swap__chip">
-                <span className="note-swap__chip-text">
-                  <span className="note-swap__chip-zh">
-                    {from} → {to}
-                    {price > 0 && <span className="note-swap__chip-price"> +£{price.toFixed(2)}</span>}
-                  </span>
-                  <span className="note-swap__chip-en">{swapToEn(sw)}</span>
-                </span>
-                <button
-                  type="button"
-                  className="note-swap__remove"
-                  aria-label="Remove swap"
-                  onClick={() => setSwaps(list => list.filter((_, j) => j !== i))}
-                >×</button>
               </div>
             )
           })}
@@ -223,15 +187,5 @@ export default function NoteModal({ item, currentNote, currentNotePrice, onConfi
         </div>
       </div>
     </div>
-    {swapOpen && (
-      <SwapModal
-        isZh={isZh}
-        swaps={swaps}
-        onAdd={sw => setSwaps(list => list.includes(sw) ? list : [...list, sw])}
-        onRemove={i => setSwaps(list => list.filter((_, j) => j !== i))}
-        onClose={() => setSwapOpen(false)}
-      />
-    )}
-    </>
   )
 }

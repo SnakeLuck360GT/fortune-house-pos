@@ -15,7 +15,6 @@ import { wakePrinter } from '../utils/wakePrinter.js'
 import { useMenu }  from '../hooks/useMenu.js'
 import { useOrder } from '../hooks/useOrder.js'
 import { rememberCustomer } from '../utils/customers.js'
-import { swapsToLines } from '../utils/receiptFormatter.js'
 import { translateNoteToEn } from '../data/noteOptions.js'
 
 function Toast({ message, type }) {
@@ -150,15 +149,15 @@ export default function OrderScreen({ onNavigate, onGoMenu, t, lang, settings, o
     showToast('Dish added', 'success')
   }
 
-  // The drinks ride as breakdown lines under the box (like a set meal), so the
-  // note stays free for real notes and swaps. The line drops isShareBox, which
-  // made the receipt print every note as a small English drink line.
-  function handleShareBoxConfirm({ drinks, key }, note = '', notePrice = 0) {
+  // The swaps and drinks ride as breakdown lines under the box (like a set meal),
+  // so the note stays free for real notes. The line drops isShareBox, which made
+  // the receipt print every note as a small English drink line.
+  function handleShareBoxConfirm({ drinks, swapLines = [], key }, note = '', notePrice = 0) {
     const { isShareBox, ...box } = shareBoxItem
     order.addItem({
       ...box,
       id:      `${box.id}-${key}${note ? `-${Date.now()}` : ''}`,   // a box with a note never merges
-      details: drinks.map(d => ({ text: `+ ${d}`, big: false })),
+      details: [...swapLines, ...drinks.map(d => ({ text: `+ ${d}`, big: false }))],
       note,
       noteEn:  translateNoteToEn(note),
       notePrice,
@@ -184,7 +183,7 @@ export default function OrderScreen({ onNavigate, onGoMenu, t, lang, settings, o
       deliveryInfo: orderMode === 'delivery' ? deliveryInfo : null,
       customerName: customerName.trim(),
       phone:       effectivePhone.trim(),
-      items:       swapsToLines(order.items),   // swaps print as their own "SWAP x → y" line
+      items:       order.items,
       total:       order.total,
       discount:    order.discount,
       deliveryFee: order.deliveryFee,

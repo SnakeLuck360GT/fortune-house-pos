@@ -8,10 +8,18 @@ const DRINKS = [
   { id: 'fanta', nameEn: 'Fanta Orange' },
 ]
 
-// Tally of selections, allowing duplicates (e.g. 2x Coke). A note (incl. swaps)
-// can be added here too, or later from the basket.
+// The only swaps on the menu: the box's egg fried rice and curry sauce.
+// Printed as a big Chinese line under the box, with a small English line.
+const SWAPS = [
+  { id: 'rice',  fromZh: '炒饭',   toZh: '白饭',   fromEn: 'Egg Fried Rice', toEn: 'Boiled Rice' },
+  { id: 'sauce', fromZh: '咖喱汁', toZh: '古老汁', fromEn: 'Curry Sauce',    toEn: 'Sweet & Sour Sauce' },
+]
+
+// Tally of selections, allowing duplicates (e.g. 2x Coke). A note can be added
+// here too, or later from the basket.
 export default function ShareBoxModal({ item, onConfirm, onCancel }) {
   const [selected, setSelected] = useState([]) // array of drink IDs, can repeat
+  const [swaps, setSwaps]         = useState([]) // SWAPS ids
   const [note, setNote]           = useState('')
   const [notePrice, setNotePrice] = useState(0)
   const [noteOpen, setNoteOpen]   = useState(false)
@@ -42,8 +50,14 @@ export default function ShareBoxModal({ item, onConfirm, onCancel }) {
       const n = countOf(id)
       return n > 1 ? `${n}× ${name}` : name
     })
-    const key = [...selected].sort().join('-')   // same drinks → same line, so they stack
-    onConfirm({ drinks, key }, note, notePrice)
+    const chosen = SWAPS.filter(s => swaps.includes(s.id))
+    const swapLines = chosen.flatMap(s => [
+      { text: `SWAP ${s.fromZh} → ${s.toZh}`, big: true },
+      { text: `Swap ${s.fromEn} → ${s.toEn}`, big: false },
+    ])
+    // Same drinks + swaps → same line, so identical boxes stack
+    const key = [...[...selected].sort(), ...chosen.map(s => s.id)].join('-')
+    onConfirm({ drinks, swapLines, key }, note, notePrice)
   }
 
   return (
@@ -69,6 +83,27 @@ export default function ShareBoxModal({ item, onConfirm, onCancel }) {
                 {count > 0 && (
                   <span className="sharebox-drink__count">×{count}</span>
                 )}
+              </button>
+            )
+          })}
+        </div>
+
+        <p style={{ color: 'var(--text-muted)', fontSize: 13, margin: '16px 0 8px' }}>
+          Swaps (optional) 换
+        </p>
+        <div className="sharebox-drinks">
+          {SWAPS.map(s => {
+            const on = swaps.includes(s.id)
+            return (
+              <button
+                key={s.id}
+                type="button"
+                className={`sharebox-drink${on ? ' sharebox-drink--selected' : ''}`}
+                onClick={() => setSwaps(list => (on ? list.filter(x => x !== s.id) : [...list, s.id]))}
+              >
+                <span className="sharebox-drink__zh" style={{ fontSize: 15 }}>{s.fromZh} → {s.toZh}</span>
+                <span className="sharebox-drink__en">{s.toEn} instead of {s.fromEn}</span>
+                {on && <span className="sharebox-drink__count">✓</span>}
               </button>
             )
           })}

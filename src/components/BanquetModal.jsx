@@ -348,7 +348,7 @@ export default function BanquetModal({ fixedBanquetId, initial, onConfirm, onCan
                 <div className="so-review__row"><span>Sauce extra(s)</span><span>{formatPrice(sauceExtras)}</span></div>
               )}
               {notesCharge(persons) > 0 && (
-                <div className="so-review__row"><span>Note extras (paid swaps etc.)</span><span>{formatPrice(notesCharge(persons))}</span></div>
+                <div className="so-review__row"><span>Note extras</span><span>{formatPrice(notesCharge(persons))}</span></div>
               )}
               <div className="so-review__total"><span>TOTAL</span><span>{formatPrice(total)}</span></div>
             </div>
