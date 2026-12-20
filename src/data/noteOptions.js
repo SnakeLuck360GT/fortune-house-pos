@@ -17,10 +17,49 @@ export function parseSwap(part) {
 }
 export const isSwapNote = part => !!parseSwap(part)
 
+// Set menus print a swap as its own line straight under the dish whose note it
+// is on ("白饭" then "SWAP 白饭 → 脆面"), not in brackets. Returns the note
+// without its swaps, plus one { zh, en } line per swap.
+export function splitSwaps(note) {
+  const parts = String(note || '').split(/[,，]\s*/).map(s => s.trim()).filter(Boolean)
+  const names = dishZhToEn()
+  return {
+    rest:  parts.filter(p => !isSwapNote(p)).join(', '),
+    swaps: parts.filter(isSwapNote).map(p => {
+      const { from, to, price } = parseSwap(p)
+      const charge = price > 0 ? ` (£${price.toFixed(2)})` : ''
+      return {
+        zh: `SWAP ${from} → ${to}${charge}`,
+        en: `Swap ${names[from] || from} → ${names[to] || to}${charge}`,
+      }
+    }),
+  }
+}
+
+// One set-menu dish as printed: its name (+ other notes in brackets), then its
+// swap lines. Identical dishes collapse into "name ×n" with the lines kept once.
+export function dishLines(name, note, lang) {
+  const { rest, swaps } = splitSwaps(note)
+  const tail = rest ? ` (${lang === 'en' ? translateNoteToEn(rest) : rest})` : ''
+  return [`${name}${tail}`, ...swaps.map(s => s[lang])]
+}
+export function tallyLines(entries) {
+  const order = [], counts = new Map()
+  entries.forEach(lines => {
+    const key = lines.join('\n')
+    if (!counts.has(key)) order.push(lines)
+    counts.set(key, (counts.get(key) || 0) + 1)
+  })
+  return order.flatMap(lines => {
+    const n = counts.get(lines.join('\n'))
+    return [n > 1 ? `${lines[0]} ×${n}` : lines[0], ...lines.slice(1)]
+  })
+}
+
 // Per-person notes in set menus (Special Offer, Banquets) can carry a charge —
 // a paid swap or the custom £ box. Added on top of the set price.
 export const notesCharge = persons =>
-  (persons || []).reduce((s, p) => s + (p?.notePrice || 0), 0)
+  (persons || []).reduce((s, p) => s + (p?.notePrice || 0) + (p?.sideNotePrice || 0), 0)
 
 // Dishes typed into the swap picker (not on the menu) are translated to Chinese
 // for the kitchen; the English that was typed is remembered here for the receipt.

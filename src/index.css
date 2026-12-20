@@ -3092,6 +3092,8 @@ mark {
   color: var(--accent-gold);
 }
 
+.so-note-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 480px) { .so-note-pair { grid-template-columns: 1fr; } }
 .so-note-btn {
   width: 100%;
   text-align: left;

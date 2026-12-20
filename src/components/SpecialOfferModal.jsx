@@ -16,7 +16,7 @@ const STEPS = [
   { key: 'review', title: 'Review & add',        zh: '确认订单' },
 ]
 
-const newPerson = () => ({ mainId: null, sauceId: null, riceId: null, note: '' })
+const newPerson = () => ({ mainId: null, sauceId: null, riceId: null, note: '', sideNote: '' })
 
 // ─── Small building blocks ────────────────────────────────────────────────────
 function OptionCard({ selected, disabled, onClick, zh, en, tag, badge }) {
@@ -50,7 +50,9 @@ function PersonCard({ index, person, onChange }) {
   const forced    = main?.forcedSauceId
   const sauceId   = effectiveSauceId(main, person.sauceId)
   const complete  = isPersonComplete(person)
-  const [noteOpen, setNoteOpen] = useState(false)
+  const [noteOpen, setNoteOpen] = useState(null)   // 'main' | 'side'
+  const rice = RICE_OPTIONS.find(r => r.id === person.riceId)
+  const dishName = main ? offerDishName(main, SAUCES.find(s => s.id === sauceId)) : null
 
   function pickMain(m) {
     onChange({ ...person, mainId: m.id, sauceId: m.forcedSauceId || person.sauceId })
@@ -115,22 +117,50 @@ function PersonCard({ index, person, onChange }) {
         </>
       )}
 
-      <div className="so-person__label">Note 备注</div>
-      <button
-        type="button"
-        className={`so-note-btn${person.note ? ' so-note-btn--set' : ''}`}
-        onClick={() => setNoteOpen(true)}
-      >
-        {person.note ? person.note : '＋ Add note 添加备注'}
-      </button>
+      {/* Separate notes for the main and the side, so a swap prints under the right dish */}
+      <div className="so-note-pair">
+        <div>
+          <div className="so-person__label">Main note 主菜备注</div>
+          <button
+            type="button"
+            className={`so-note-btn${person.note ? ' so-note-btn--set' : ''}`}
+            onClick={() => setNoteOpen('main')}
+          >
+            {person.note
+              ? `${person.note}${person.notePrice > 0 ? ` · +${formatPrice(person.notePrice)}` : ''}`
+              : '＋ Main note 主菜备注'}
+          </button>
+        </div>
+        <div>
+          <div className="so-person__label">Side note 主食备注</div>
+          <button
+            type="button"
+            className={`so-note-btn${person.sideNote ? ' so-note-btn--set' : ''}`}
+            onClick={() => setNoteOpen('side')}
+          >
+            {person.sideNote
+              ? `${person.sideNote}${person.sideNotePrice > 0 ? ` · +${formatPrice(person.sideNotePrice)}` : ''}`
+              : '＋ Side note 主食备注'}
+          </button>
+        </div>
+      </div>
 
-      {noteOpen && (
+      {noteOpen === 'main' && (
         <NoteModal
-          item={{}}
+          item={dishName ? { nameEn: dishName.en, nameZh: dishName.zh } : {}}
           currentNote={person.note}
           currentNotePrice={person.notePrice}
-          onConfirm={(note, notePrice) => { onChange({ ...person, note, notePrice }); setNoteOpen(false) }}
-          onCancel={() => setNoteOpen(false)}
+          onConfirm={(note, notePrice) => { onChange({ ...person, note, notePrice }); setNoteOpen(null) }}
+          onCancel={() => setNoteOpen(null)}
+        />
+      )}
+      {noteOpen === 'side' && (
+        <NoteModal
+          item={rice ? { nameEn: rice.en, nameZh: rice.zh } : {}}
+          currentNote={person.sideNote}
+          currentNotePrice={person.sideNotePrice}
+          onConfirm={(sideNote, sideNotePrice) => { onChange({ ...person, sideNote, sideNotePrice }); setNoteOpen(null) }}
+          onCancel={() => setNoteOpen(null)}
         />
       )}
     </div>

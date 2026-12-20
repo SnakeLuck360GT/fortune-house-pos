@@ -2,7 +2,7 @@
 // crispy duck are included for the table; each person chooses one soup and one
 // main course. Everything is served with Young Chow Fried Rice.
 
-import { translateNoteToEn, notesCharge } from './noteOptions.js'
+import { notesCharge, dishLines, tallyLines } from './noteOptions.js'
 import { sauceById, sauceDishName } from './houseDishes.js'
 
 export const MIN_PEOPLE = 2
@@ -139,11 +139,11 @@ export function buildBanquetItem({ banquet, people, persons }) {
   persons.forEach((p) => {
     const soup = byId(banquet.soups, p.soupId)
     const main = banquetMainName(byId(banquet.mains, p.mainId), p.sauceId)
-    const note = p.note?.trim()
     soupZh.push(soup?.zh ?? '?')
     soupEn.push(soup?.en ?? '?')
-    mainZh.push(`${main?.zh ?? '?'}${note ? ` (${note})` : ''}`)
-    mainEn.push(`${main?.en ?? '?'}${note ? ` (${translateNoteToEn(note)})` : ''}`)
+    // The note is on the main; a swap prints right under it (see dishLines)
+    mainZh.push(dishLines(main?.zh ?? '?', p.note, 'zh'))
+    mainEn.push(dishLines(main?.en ?? '?', p.note, 'en'))
   })
 
   // Shared starters listed under Soups, after the per-person soup choices:
@@ -171,14 +171,14 @@ export function buildBanquetItem({ banquet, people, persons }) {
   const details = [
     ...tally(soupZh, true).map(text => ({ text, big: true })),
     ...starterZhBlock,
-    ...tally(mainZh).map(text => ({ text, big: true })),
+    ...tallyLines(mainZh).map(text => ({ text, big: true })),
     { text: `${RICE_INCLUDED.zh} ×${people}`, big: true },
     ...surZh,
     { text: 'Soups:', big: false, header: true },
     ...tally(soupEn, true).map(text => ({ text: `  ${text}`, big: false })),
     ...starterEnLines,
     { text: 'Mains:', big: false, header: true },
-    ...tally(mainEn).map(text => ({ text: `  ${text}`, big: false })),
+    ...tallyLines(mainEn).map(text => ({ text: `  ${text}`, big: false })),
     { text: `${RICE_INCLUDED.en} ×${people}`, big: false },
     ...surEn,
   ]
