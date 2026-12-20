@@ -43,20 +43,35 @@ function parseNoteLines(note, noteEn) {
     .map((zh, i) => ({ prefix: zh.startsWith('不') ? '-' : '+', zh, en: ZH_TO_EN[zh] ?? en[i] ?? zh }))
 }
 
-// A swap note ("换召条→脆面", maybe "+£1.50") prints like the other notes on their
-// own lines under the dish: "- 召条" then "+ 脆面". Its English stays beside the
-// English name ("Swap S&P Chips for Crispy Noodle").
+// Swaps ("换召条→脆面", maybe "+£1.50") come out of the note and become their own
+// big line under the dish, "SWAP 召条 → 脆面", with a small English line after.
+// They ride in `details` (the set-meal breakdown lines), which the Pi already
+// prints, so nothing needs changing on the Pi. Applied to the job before it is
+// sent, and to the preview; running it twice changes nothing.
 const SWAP_RE    = /^换\s*(.+?)\s*→\s*(.+?)(?:\s*\+£(\d+(?:\.\d+)?))?$/
 const SWAP_EN_RE = /^Swap (.+?) for (.+?)(?: \+£[\d.]+)?$/
-const isSwap = n => SWAP_RE.test(n.zh)
-function swapLines(n) {
-  const [, from, to, price] = SWAP_RE.exec(n.zh)
-  const [, fromEn = from, toEn = to] = SWAP_EN_RE.exec(n.en) || []
-  const charge = price ? ` (£${Number(price).toFixed(2)})` : ''
-  return [
-    { prefix: '-', zh: from, en: fromEn },
-    { prefix: '+', zh: `${to}${charge}`, en: `${toEn}${charge}` },
-  ]
+export function swapsToLines(items) {
+  return (items || []).map(item => {
+    const zh = noteParts(item.note)
+    if (!zh.some(p => SWAP_RE.test(p))) return item
+    const en = noteParts(item.noteEn)
+    const keepZh = [], keepEn = [], big = [], small = []
+    zh.forEach((part, i) => {
+      const m = SWAP_RE.exec(part)
+      if (!m) { keepZh.push(part); keepEn.push(en[i] ?? part); return }
+      const [, from, to, price] = m
+      const [, fromEn = from, toEn = to] = SWAP_EN_RE.exec(en[i] || '') || []
+      const charge = price ? ` (£${Number(price).toFixed(2)})` : ''
+      big.push({ text: `SWAP ${from} → ${to}${charge}`, big: true })
+      small.push({ text: `Swap ${fromEn} → ${toEn}${charge}`, big: false })
+    })
+    return {
+      ...item,
+      note:    keepZh.join(', '),
+      noteEn:  keepEn.join(', '),
+      details: [...(item.details || []), ...big, ...small],
+    }
+  })
 }
 
 // Chinese notes go in brackets beside the dish ("椒盐鸡翅 (多加辣)"), with their
@@ -64,12 +79,12 @@ function swapLines(n) {
 // English, e.g. an allergy warning) and Share Box drinks keep their own lines.
 function splitNotes(item) {
   const notes  = item.note ? parseNoteLines(item.note, item.noteEn) : []
-  const beside = item.isShareBox ? [] : notes.filter(n => !isSwap(n) && /[\u3400-\u9fff]/.test(n.zh))
-  const en     = notes.filter(n => beside.includes(n) || (isSwap(n) && !item.isShareBox)).filter(n => n.en !== n.zh).map(n => n.en)
+  const beside = item.isShareBox ? [] : notes.filter(n => /[\u3400-\u9fff]/.test(n.zh))
+  const en     = beside.filter(n => n.en !== n.zh).map(n => n.en)
   return {
     zhTag: beside.length ? ` (${beside.map(n => n.zh).join(', ')})` : '',
     enTag: en.length ? ` (${en.join(', ')})` : '',
-    own:   notes.filter(n => !beside.includes(n)).flatMap(n => (isSwap(n) ? swapLines(n) : [n])),
+    own:   notes.filter(n => !beside.includes(n)),
   }
 }
 
@@ -89,7 +104,8 @@ function compactDetails(details) {
 
 // Returns a structured array of line objects for rich rendering in ReceiptPreview.
 // type: 'sep-heavy' | 'sep-light' | 'blank' | 'center' | 'zh' | 'en' | 'note' | 'subtotal' | 'total' | 'footer'
-export function buildReceiptLines({ items, total, tableNumber, discount, deliveryFee, orderMode, deliveryInfo, phone, customerName, timestamp }) {
+export function buildReceiptLines({ items: rawItems, total, tableNumber, discount, deliveryFee, orderMode, deliveryInfo, phone, customerName, timestamp }) {
+  const items = swapsToLines(rawItems)
   const ts = timestamp ? new Date(timestamp) : new Date()
   const dateStr = ts.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit' })
   const timeStr = ts.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
@@ -185,7 +201,8 @@ export function buildReceiptText({ items, total, tableNumber, discount, delivery
 }
 
 // ESC/POS command buffer for the Raspberry Pi — always bilingual
-export function buildEscposReceipt({ items, total, tableNumber, discount, deliveryFee, orderId, timestamp }) {
+export function buildEscposReceipt({ items: rawItems, total, tableNumber, discount, deliveryFee, orderId, timestamp }) {
+  const items = swapsToLines(rawItems)
   const CMD_INIT         = Buffer.from([0x1b, 0x40])
   const CMD_CENTER       = Buffer.from([0x1b, 0x61, 0x01])
   const CMD_LEFT         = Buffer.from([0x1b, 0x61, 0x00])
@@ -238,7 +255,7 @@ export function buildEscposReceipt({ items, total, tableNumber, discount, delive
     }
     if (item.note) {
       chunks.push(CMD_DOUBLE)
-      parseNoteLines(item.note).flatMap(n => (isSwap(n) ? swapLines(n) : [n])).forEach(({ prefix, zh }) =>
+      parseNoteLines(item.note).forEach(({ prefix, zh }) =>
         chunks.push(enc(`${prefix} ${zh}\n`))
       )
       chunks.push(CMD_NORMAL)

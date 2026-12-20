@@ -15,6 +15,7 @@ import { wakePrinter } from '../utils/wakePrinter.js'
 import { useMenu }  from '../hooks/useMenu.js'
 import { useOrder } from '../hooks/useOrder.js'
 import { rememberCustomer } from '../utils/customers.js'
+import { swapsToLines } from '../utils/receiptFormatter.js'
 
 function Toast({ message, type }) {
   return <div className={`toast toast--${type}`}>{message}</div>
@@ -171,7 +172,7 @@ export default function OrderScreen({ onNavigate, onGoMenu, t, lang, settings, o
       deliveryInfo: orderMode === 'delivery' ? deliveryInfo : null,
       customerName: customerName.trim(),
       phone:       effectivePhone.trim(),
-      items:       order.items,
+      items:       swapsToLines(order.items),   // swaps print as their own "SWAP x → y" line
       total:       order.total,
       discount:    order.discount,
       deliveryFee: order.deliveryFee,
