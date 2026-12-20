@@ -223,17 +223,33 @@ function parseNoteLines(note, noteEn) {
   }))
 }
 
+// A swap note ("换召条→脆面", maybe "+£1.50") prints like the other notes on their
+// own lines under the dish: "- 召条" then "+ 脆面". Its English stays beside the
+// English name ("Swap S&P Chips for Crispy Noodle").
+const SWAP_RE    = /^换\s*(.+?)\s*→\s*(.+?)(?:\s*\+£(\d+(?:\.\d+)?))?$/
+const SWAP_EN_RE = /^Swap (.+?) for (.+?)(?: \+£[\d.]+)?$/
+const isSwap = n => SWAP_RE.test(n.zh)
+function swapLines(n) {
+  const [, from, to, price] = SWAP_RE.exec(n.zh)
+  const [, fromEn = from, toEn = to] = SWAP_EN_RE.exec(n.en) || []
+  const charge = price ? ` (£${Number(price).toFixed(2)})` : ''
+  return [
+    { prefix: '-', zh: from, en: fromEn },
+    { prefix: '+', zh: `${to}${charge}`, en: `${toEn}${charge}` },
+  ]
+}
+
 // Chinese notes go in brackets beside the dish ("椒盐鸡翅 (多加辣)"), with their
 // English translations beside the English name. Notes with no Chinese (typed
 // English, e.g. an allergy warning) and Share Box drinks keep their own lines.
 function splitNotes(item) {
   const notes  = item.note ? parseNoteLines(item.note, item.noteEn) : []
-  const beside = item.isShareBox ? [] : notes.filter(n => /[\u3400-\u9fff]/.test(n.zh))
-  const en     = beside.filter(n => n.en !== n.zh).map(n => n.en)
+  const beside = item.isShareBox ? [] : notes.filter(n => !isSwap(n) && /[\u3400-\u9fff]/.test(n.zh))
+  const en     = notes.filter(n => beside.includes(n) || (isSwap(n) && !item.isShareBox)).filter(n => n.en !== n.zh).map(n => n.en)
   return {
     zhTag: beside.length ? ` (${beside.map(n => n.zh).join(', ')})` : '',
     enTag: en.length ? ` (${en.join(', ')})` : '',
-    own:   notes.filter(n => !beside.includes(n)),
+    own:   notes.filter(n => !beside.includes(n)).flatMap(n => (isSwap(n) ? swapLines(n) : [n])),
   }
 }
 
