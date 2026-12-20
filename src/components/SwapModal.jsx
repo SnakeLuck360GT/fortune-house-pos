@@ -2,6 +2,7 @@ import { useState, useMemo, useRef } from 'react'
 import { useMenu } from '../hooks/useMenu.js'
 import { makeSwapNote, parseSwap, swapToEn, rememberSwapName } from '../data/noteOptions.js'
 import { translateNoteOnline, isChinese } from '../utils/noteTranslator.js'
+import { swapOptionsFor } from '../data/swapOptions.js'
 
 // "Swap [ ] for [ ]" — pick two dishes from the menu. Tapping a dish fills the
 // highlighted box, then moves on to the next one. "Add Swap" adds it to the note
@@ -20,6 +21,7 @@ export default function SwapModal({ isZh, swaps, onAdd, onRemove, onClose }) {
   const [cat, setCat]       = useState(null)
   const [charging, setCharging] = useState(false)
   const [charge, setCharge]     = useState('')
+  const [optionsOf, setOptionsOf] = useState(null)   // { item, opts } while picking a dish's option
   const listRef = useRef(null)
 
   // Set menus and banquets aren't something you swap in
@@ -50,7 +52,21 @@ export default function SwapModal({ isZh, swaps, onAdd, onRemove, onClose }) {
     return key
   }
 
-  const pickItem = item => pick({ zh: clean(item.nameZh || item.nameEn), en: item.nameEn })
+  // A dish with options (sauce, flavour, portion, drink) asks which one first
+  function pickItem(item) {
+    const opts = swapOptionsFor(item)
+    if (opts) { setOptionsOf({ item, opts }); return }
+    pick({ zh: clean(item.nameZh || item.nameEn), en: item.nameEn })
+  }
+
+  function pickOption(o) {
+    const zh = clean(o.zh)
+    rememberSwapName(zh, o.en)   // so the English line names the exact option
+    const key = pick({ zh, en: o.en })
+    // Swapping *to* a dish with a surcharge (e.g. Cashew +£2): suggest charging it
+    if (key === 'to' && o.extra > 0 && !charging) { setCharging(true); setCharge(String(o.extra)) }
+    setOptionsOf(null)
+  }
 
   // Typed dish: use it straight away, then swap in the Chinese when it arrives
   function pickTyped(text) {
@@ -181,7 +197,7 @@ export default function SwapModal({ isZh, swaps, onAdd, onRemove, onClose }) {
           )}
         </div>
 
-        <input
+        {!optionsOf && <input
           type="search"
           className="swap-search"
           value={query}
@@ -189,9 +205,9 @@ export default function SwapModal({ isZh, swaps, onAdd, onRemove, onClose }) {
           placeholder={isZh ? '搜索菜品…' : 'Search dishes…'}
           autoComplete="off"
           autoCorrect="off"
-        />
+        />}
 
-        {!query.trim() && (
+        {!optionsOf && !query.trim() && (
           <div className="swap-cats">
             <button type="button" className={`mobile-cat-chip${!cat ? ' mobile-cat-chip--active' : ''}`} onClick={() => setCat(null)}>
               {isZh ? '全部' : 'All'}
@@ -209,6 +225,25 @@ export default function SwapModal({ isZh, swaps, onAdd, onRemove, onClose }) {
           </div>
         )}
 
+        {optionsOf ? (
+          <div className="swap-list" ref={listRef}>
+            <div className="swap-options__head">
+              <button type="button" className="swap-options__back" onClick={() => setOptionsOf(null)}>
+                ‹ {isZh ? '返回' : 'Back'}
+              </button>
+              <span className="swap-options__title">
+                {isZh ? `选择 ${optionsOf.item.nameZh}` : `Which ${optionsOf.item.nameEn}?`}
+              </span>
+            </div>
+            {optionsOf.opts.map(o => (
+              <button key={o.id} type="button" className="swap-item" onClick={() => pickOption(o)}>
+                <span className="swap-item__zh">{isZh ? o.label.zh : o.label.en}</span>
+                <span className="swap-item__en">{isZh ? o.en : o.zh}</span>
+                {o.extra > 0 && <span className="swap-item__extra">+£{o.extra.toFixed(2)}</span>}
+              </button>
+            ))}
+          </div>
+        ) : (
         <div className="swap-list" ref={listRef}>
           {typed && (
             <button type="button" className="swap-item swap-item--typed" onClick={() => pickTyped(typed)}>
@@ -228,6 +263,7 @@ export default function SwapModal({ isZh, swaps, onAdd, onRemove, onClose }) {
               >
                 <span className="swap-item__zh">{isZh ? item.nameZh || item.nameEn : item.nameEn}</span>
                 <span className="swap-item__en">{isZh ? item.nameEn : item.nameZh}</span>
+                {swapOptionsFor(item) && <span className="swap-item__more">{isZh ? '选项 ▸' : 'Options ▸'}</span>}
               </button>
             )
           })}
@@ -235,6 +271,7 @@ export default function SwapModal({ isZh, swaps, onAdd, onRemove, onClose }) {
             <div style={{ color: 'var(--text-muted)', padding: 12 }}>{isZh ? '没有菜品' : 'No dishes'}</div>
           )}
         </div>
+        )}
 
         <div className="modal-btns" style={{ marginTop: 16 }}>
           <button

@@ -1,12 +1,12 @@
 import { useState } from 'react'
 
 // Bottles: only Coke & Diet Coke. Cans: also Fanta Orange.
-const CAN_DRINKS = [
+export const CAN_DRINKS = [
   { id: 'coke',  nameEn: 'Coca-Cola'    },
   { id: 'diet',  nameEn: 'Diet Coke'    },
   { id: 'fanta', nameEn: 'Fanta Orange' },
 ]
-const BOTTLE_DRINKS = CAN_DRINKS.filter(d => d.id !== 'fanta')
+export const BOTTLE_DRINKS = CAN_DRINKS.filter(d => d.id !== 'fanta')
 
 export default function DrinkPickerModal({ item, onConfirm, onCancel }) {
   const [selected, setSelected] = useState(null)
