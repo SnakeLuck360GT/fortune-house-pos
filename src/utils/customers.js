@@ -22,7 +22,7 @@ const firstName = s => String(s || '').trim().toLowerCase().split(/\s+/)[0] || '
 
 // Remember (or refresh) one customer + address. Same phone, name and address
 // updates the existing entry instead of adding a duplicate.
-export function rememberCustomer({ customerName, phone, postcode, houseNumber, address }) {
+export function rememberCustomer({ customerName, phone, postcode, houseNumber, street, address }) {
   const tel = normalizePhone(phone)
   if (!tel || !customerName?.trim() || !postcode) return
   const list = load()
@@ -34,6 +34,7 @@ export function rememberCustomer({ customerName, phone, postcode, houseNumber, a
     phone:       tel,
     postcode,
     houseNumber: houseNumber || '',
+    street:      street || '',   // only set when the street was typed by hand
     address,
     orders:      (prev?.orders || 0) + 1,
     lastOrder:   Date.now(),

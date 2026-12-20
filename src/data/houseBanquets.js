@@ -2,7 +2,7 @@
 // crispy duck are included for the table; each person chooses one soup and one
 // main course. Everything is served with Young Chow Fried Rice.
 
-import { translateNoteToEn } from './noteOptions.js'
+import { translateNoteToEn, notesCharge } from './noteOptions.js'
 import { sauceById, sauceDishName } from './houseDishes.js'
 
 export const MIN_PEOPLE = 2
@@ -119,7 +119,7 @@ export function banquetSauceExtras(persons) {
 // Full banquet price: per-person price + duplicate-main fees + sauce extras.
 export function banquetTotal(banquet, people, persons) {
   if (!banquet) return 0
-  return people * banquet.pricePerPerson + banquetSurcharge(banquet, persons) + banquetSauceExtras(persons)
+  return people * banquet.pricePerPerson + banquetSurcharge(banquet, persons) + banquetSauceExtras(persons) + notesCharge(persons)
 }
 
 // A person's banquet selection is complete when soup + main are chosen

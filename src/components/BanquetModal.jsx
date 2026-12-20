@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { formatPrice } from '../utils/receiptFormatter.js'
 import NoteModal from './NoteModal.jsx'
+import { notesCharge } from '../data/noteOptions.js'
 import { HOUSE_DISH_SAUCES, sauceById } from '../data/houseDishes.js'
 import {
   MIN_PEOPLE, BANQUETS, RICE_INCLUDED, DUPLICATE_MAIN_FEE, FREE_DUPLICATE_PEOPLE, banquetById,
@@ -201,7 +202,8 @@ function PersonCard({ index, person, banquet, othersMainIds = [], lowerMainIds =
         <NoteModal
           item={{}}
           currentNote={person.note}
-          onConfirm={(note) => { onChange({ ...person, note }); setNoteOpen(false) }}
+          currentNotePrice={person.notePrice}
+          onConfirm={(note, notePrice) => { onChange({ ...person, note, notePrice }); setNoteOpen(false) }}
           onCancel={() => setNoteOpen(false)}
         />
       )}
@@ -344,6 +346,9 @@ export default function BanquetModal({ fixedBanquetId, initial, onConfirm, onCan
               )}
               {sauceExtras > 0 && (
                 <div className="so-review__row"><span>Sauce extra(s)</span><span>{formatPrice(sauceExtras)}</span></div>
+              )}
+              {notesCharge(persons) > 0 && (
+                <div className="so-review__row"><span>Note extras (paid swaps etc.)</span><span>{formatPrice(notesCharge(persons))}</span></div>
               )}
               <div className="so-review__total"><span>TOTAL</span><span>{formatPrice(total)}</span></div>
             </div>

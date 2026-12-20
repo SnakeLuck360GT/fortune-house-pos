@@ -255,6 +255,10 @@ export const menu = [
     items: [
       { id: 'dk01', nameEn: 'Soft Drink (Can)',    nameZh: '软饮料 (罐装)', price: 1.10, isDrink: true },
       { id: 'dk02', nameEn: 'Soft Drink (Bottle)', nameZh: '软饮料 (瓶装)', price: 2.50, isDrink: true },
+      { id: 'dk03', nameEn: 'Cobra (Half Pint)',   nameZh: 'Cobra啤酒 (半品脱)', price: 2.75 },
+      { id: 'dk04', nameEn: 'Cobra (Pint)',        nameZh: 'Cobra啤酒 (一品脱)', price: 5.50 },
+      { id: 'dk05', nameEn: 'Small White Wine',    nameZh: '白葡萄酒 (小杯)',    price: 6.00 },
+      { id: 'dk06', nameEn: 'Small Red Wine',      nameZh: '红葡萄酒 (小杯)',    price: 6.00 },
     ],
   },
   {

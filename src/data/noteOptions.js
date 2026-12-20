@@ -1,4 +1,56 @@
-import { getConfig, dishNotesFor, globalNotes } from '../utils/menuConfig.js'
+import { getConfig, dishNotesFor, globalNotes, applyNames } from '../utils/menuConfig.js'
+import { menu } from './menu.js'
+
+// ─── Swaps ("Swap Chips for Egg Fried Rice") ────────────────────────────────
+// Stored in the note as one Chinese part, "换薯条→蛋炒饭", so the kitchen reads
+// it like any other note. A charged swap carries its price: "换薯条→蛋炒饭 +£1.50"
+// (added to the line's notePrice by NoteModal). The English is found again from
+// the menu names.
+const SWAP_RE = /^换\s*(.+?)\s*→\s*(.+?)(?:\s*\+£(\d+(?:\.\d+)?))?$/
+export function makeSwapNote(fromZh, toZh, price = 0) {
+  const p = Math.round((Number(price) || 0) * 100) / 100
+  return `换${fromZh}→${toZh}${p > 0 ? ` +£${p.toFixed(2)}` : ''}`
+}
+export function parseSwap(part) {
+  const m = SWAP_RE.exec(String(part || '').trim())
+  return m ? { from: m[1], to: m[2], price: m[3] ? Number(m[3]) : 0 } : null
+}
+export const isSwapNote = part => !!parseSwap(part)
+
+// Per-person notes in set menus (Special Offer, Banquets) can carry a charge —
+// a paid swap or the custom £ box. Added on top of the set price.
+export const notesCharge = persons =>
+  (persons || []).reduce((s, p) => s + (p?.notePrice || 0), 0)
+
+// Dishes typed into the swap picker (not on the menu) are translated to Chinese
+// for the kitchen; the English that was typed is remembered here for the receipt.
+const SWAP_NAMES_KEY = 'pos_swap_names'
+function typedSwapNames() {
+  try { return JSON.parse(localStorage.getItem(SWAP_NAMES_KEY)) || {} } catch { return {} }
+}
+export function rememberSwapName(zh, en) {
+  if (!zh || !en || zh === en) return
+  try { localStorage.setItem(SWAP_NAMES_KEY, JSON.stringify({ ...typedSwapNames(), [zh]: en })) } catch { /* full */ }
+}
+
+// Chinese dish name → English, with any Menu Config renames applied
+function dishZhToEn() {
+  const cfg = getConfig()
+  const map = {}
+  menu.forEach(c => c.items.forEach(raw => {
+    const item = applyNames(raw, cfg)
+    if (item.nameZh && !map[item.nameZh]) map[item.nameZh] = item.nameEn
+    if (raw.nameZh && !map[raw.nameZh]) map[raw.nameZh] = item.nameEn
+  }))
+  return { ...typedSwapNames(), ...map }   // menu names win
+}
+
+export function swapToEn(part) {
+  const sw = parseSwap(part)
+  if (!sw) return part
+  const names = dishZhToEn()
+  return `Swap ${names[sw.from] || sw.from} for ${names[sw.to] || sw.to}${sw.price > 0 ? ` +£${sw.price.toFixed(2)}` : ''}`
+}
 
 export const NOTE_OPTIONS = [
   { id: 'no-chilli',       zh: '不加辣',   en: 'No Chilli' },
@@ -45,7 +97,7 @@ export function translateNoteToEn(note) {
   if (!note) return ''
   const map = zhToEn()
   return note.split(/[,，]\s*/).map(s => s.trim()).filter(Boolean)
-    .map(s => map[s] || s).join(', ')
+    .map(s => map[s] || (isSwapNote(s) ? swapToEn(s) : s)).join(', ')
 }
 
 // Notes that are always shown regardless of dish

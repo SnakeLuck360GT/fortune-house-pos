@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { formatPrice } from '../utils/receiptFormatter.js'
 import NoteModal from './NoteModal.jsx'
+import { notesCharge } from '../data/noteOptions.js'
 import {
   MIN_PEOPLE, PRICE_PER_PERSON, STARTER,
   MAINS, SAUCES, RICE_OPTIONS, DUCK_OPTIONS, SOUPS, SOUP_PRICE,
@@ -127,7 +128,8 @@ function PersonCard({ index, person, onChange }) {
         <NoteModal
           item={{}}
           currentNote={person.note}
-          onConfirm={(note) => { onChange({ ...person, note }); setNoteOpen(false) }}
+          currentNotePrice={person.notePrice}
+          onConfirm={(note, notePrice) => { onChange({ ...person, note, notePrice }); setNoteOpen(false) }}
           onCancel={() => setNoteOpen(false)}
         />
       )}
@@ -276,6 +278,9 @@ export default function SpecialOfferModal({ initial, onConfirm, onCancel }) {
               })}
               {sideExtras > 0 && (
                 <div className="so-review__row"><span>Side upgrades (Soft Noodle / S&P Chips)</span><span>{formatPrice(sideExtras)}</span></div>
+              )}
+              {notesCharge(persons) > 0 && (
+                <div className="so-review__row"><span>Note extras (paid swaps etc.)</span><span>{formatPrice(notesCharge(persons))}</span></div>
               )}
               {duckId !== 'none' && (() => {
                 const d = DUCK_OPTIONS.find(x => x.id === duckId)

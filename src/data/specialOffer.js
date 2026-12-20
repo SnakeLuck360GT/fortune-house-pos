@@ -4,7 +4,7 @@
 // Each main comes with a choice of sauce and a choice of rice/chips.
 // Optional add-ons: aromatic crispy duck (¼ / ½) and soups (£3 each).
 
-import { translateNoteToEn } from './noteOptions.js'
+import { translateNoteToEn, notesCharge } from './noteOptions.js'
 
 export const OFFER_ID         = 'so01'
 export const PRICE_PER_PERSON = 12
@@ -147,7 +147,7 @@ export function buildOfferItems({ people, persons, duckId, soups }) {
     id:        `so-offer-${ts}`,
     nameEn:    'Special Takeaway Offer',
     nameZh:    '特价外卖套餐',
-    price:     people * PRICE_PER_PERSON + sideExtras,
+    price:     people * PRICE_PER_PERSON + sideExtras + notesCharge(persons),
     category:  'Special Offer',
     isOfferItem: true,
     peopleQty: people,   // show "×people" on the receipt instead of the line quantity
@@ -197,5 +197,5 @@ export function offerTotal({ people, persons, duckId, soups }) {
   const duck = byId(DUCK_OPTIONS, duckId)
   const duckPrice = duck ? duck.price : 0
   const soupCount = SOUPS.reduce((s, soup) => s + (soups?.[soup.id] || 0), 0)
-  return base + sideExtras + duckPrice + soupCount * SOUP_PRICE
+  return base + sideExtras + notesCharge(persons) + duckPrice + soupCount * SOUP_PRICE
 }

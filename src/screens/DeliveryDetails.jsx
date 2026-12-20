@@ -16,6 +16,9 @@ export default function DeliveryDetails({ onNavigate, onConfirm, t }) {
   const [loadingDrive, setLoadingDrive] = useState(false)
   const [pcError,      setPcError]      = useState('')
   const [confirmText,  setConfirmText]  = useState('')
+  // Fallback when the postcode lookup fails or gets the street wrong: type the street by hand
+  const [manual,       setManual]       = useState(false)
+  const [street,       setStreet]       = useState('')
 
   const debounce  = useRef(null)
   const currentPc = useRef('')
@@ -28,10 +31,11 @@ export default function DeliveryDetails({ onNavigate, onConfirm, t }) {
   useEffect(() => {
     clearTimeout(debounce.current)
     setPcError('')
+    if (manual) return   // typed by hand — no lookup
     if (!looksLikePostcode(postcode)) { setPostcodeInfo(null); return }
     debounce.current = setTimeout(() => doLookup(postcode), 400)
     return () => clearTimeout(debounce.current)
-  }, [postcode])
+  }, [postcode, manual])
 
   async function doLookup(raw) {
     const pc = formatPostcode(raw)
@@ -55,7 +59,10 @@ export default function DeliveryDetails({ onNavigate, onConfirm, t }) {
         if (currentPc.current === pc) setDriveMin(m)
       })
     } catch (e) {
-      setPcError(e.message || 'Invalid postcode')
+      if (currentPc.current !== pc) return
+      setPcError(e.message === 'Invalid postcode'
+        ? 'Postcode not found'
+        : "Couldn't look up this postcode (no connection?)")
     }
   }
 
@@ -68,22 +75,56 @@ export default function DeliveryDetails({ onNavigate, onConfirm, t }) {
       .finally(() => setLoadingDrive(false))
   }, [houseNumber])
 
-  const road = postcodeInfo?.road || ''
+  const road = manual ? street.trim() : (postcodeInfo?.road || '')
   const pc   = postcodeInfo?.postcode || formatPostcode(postcode)
+  // Fee comes from the postcode alone, so it still works when typed by hand
+  const shownZone = manual ? getDeliveryZone(pc) : zone
   const fullAddress = houseNumber.trim()
     ? `${houseNumber.trim()}${road ? ' ' + road : ''}, ${pc}`
     : road ? `${road}, ${pc}` : pc
 
-  const needsConfirm = !!zone?.outOfArea
+  const needsConfirm = !!shownZone?.outOfArea
   const outAreaConfirmed = !needsConfirm || confirmText.trim().toLowerCase() === 'confirm'
   const phoneOk = !phone.trim() || isValidUkPhone(phone)   // optional, but valid if entered
   // Still fetching the street / fee for a postcode — wait, or the order goes out with no street
   const lookingUp = looksLikePostcode(postcode) && !postcodeInfo && !pcError
-  const canStart = !!postcode.trim() && !lookingUp && outAreaConfirmed && phoneOk   // name is optional
+  const canStart = manual
+    ? !!postcode.trim() && !!street.trim() && outAreaConfirmed && phoneOk
+    : !!postcode.trim() && !lookingUp && outAreaConfirmed && phoneOk   // name is optional
+
+  function enterManual() {
+    clearTimeout(debounce.current)
+    currentPc.current = ''          // ignore a lookup still in flight
+    setStreet(postcodeInfo?.road || street)
+    setPcError('')
+    setManual(true)
+  }
+
+  function exitManual() {
+    pendingHouse.current = houseNumber   // keep the house number through the lookup
+    setPostcodeInfo(null)
+    setManual(false)
+  }
 
   function applySuggestion(s) {
+    // An address that was typed by hand last time comes back the same way
+    if (s.street) {
+      clearTimeout(debounce.current)
+      currentPc.current = ''
+      setManual(true)
+      setStreet(s.street)
+      setPostcode(s.postcode)
+      setPostcodeInfo(null)
+      setHouseNumber(s.houseNumber)
+      setDismissed(true)
+      return
+    }
     pendingHouse.current = s.houseNumber
-    if (formatPostcode(postcode) === s.postcode && postcodeInfo) {
+    if (manual) {
+      setManual(false)
+      setPostcode(s.postcode)
+      setPostcodeInfo(null)
+    } else if (formatPostcode(postcode) === s.postcode && postcodeInfo) {
       setHouseNumber(s.houseNumber)   // same postcode already loaded — just fill the house
       pendingHouse.current = null
     } else {
@@ -101,7 +142,8 @@ export default function DeliveryDetails({ onNavigate, onConfirm, t }) {
       address:      fullAddress,
       postcode:     pc,
       houseNumber:  houseNumber.trim(),
-      deliveryFee:  zone?.fee ?? 4.00,
+      street:       manual ? street.trim() : '',
+      deliveryFee:  shownZone?.fee ?? 4.00,
       driveMinutes: driveMin,
     })
   }
@@ -168,20 +210,54 @@ export default function DeliveryDetails({ onNavigate, onConfirm, t }) {
           <input
             type="text"
             value={postcode}
-            onChange={e => { setPostcode(e.target.value.toUpperCase()); setPostcodeInfo(null) }}
+            onChange={e => { setPostcode(e.target.value.toUpperCase()); setPostcodeInfo(null); if (manual) setDriveMin(null) }}
             placeholder="e.g. M33 4AB"
             style={{ textTransform: 'uppercase', letterSpacing: 3, fontWeight: 700, fontSize: 18 }}
             maxLength={8}
           />
           {pcError && <div style={{ fontSize: 13, color: 'var(--danger)', marginTop: 4 }}>{pcError}</div>}
+          {!manual && !postcodeInfo && postcode.trim().length >= 2 && (
+            <button
+              type="button"
+              className={`delivery-manual-link${pcError ? ' delivery-manual-link--alert' : ''}`}
+              onClick={enterManual}
+            >
+              ✎ Postcode not working? Type the address by hand
+            </button>
+          )}
         </div>
 
-        {postcodeInfo && (
+        {(postcodeInfo || manual) && (
           <>
-            <div className="delivery-road-badge">
-              <span style={{ fontSize: 12, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 1 }}>Street</span>
-              <span className="delivery-road-name">{road || '—'}</span>
-            </div>
+            {manual ? (
+              <div className="delivery-field">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <label htmlFor="manual-street">Street</label>
+                  <button type="button" className="delivery-manual-switch" onClick={exitManual}>
+                    ↺ Look up postcode instead
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  id="manual-street"
+                  value={street}
+                  onChange={e => setStreet(e.target.value)}
+                  placeholder="e.g. Washway Road"
+                  autoCapitalize="words"
+                  autoFocus
+                />
+              </div>
+            ) : (
+              <div className="delivery-road-badge">
+                <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 1 }}>Street</span>
+                  <button type="button" className="delivery-manual-switch" onClick={enterManual}>
+                    ✎ {road ? 'Wrong street? Edit' : 'Type street'}
+                  </button>
+                </span>
+                <span className="delivery-road-name">{road || '—'}</span>
+              </div>
+            )}
 
             <div className="delivery-field">
               <label>House Number / Name</label>
@@ -198,13 +274,13 @@ export default function DeliveryDetails({ onNavigate, onConfirm, t }) {
               <span style={{ fontSize: 16, fontWeight: 700 }}>{fullAddress}</span>
             </div>
 
-            {zone && (
+            {shownZone && (
               <div className="delivery-info-card">
                 <div className="delivery-info-row">
-                  <span>📍 {zone.label}</span>
-                  <span className="delivery-info-fee">£{zone.fee.toFixed(2)} delivery</span>
+                  <span>📍 {shownZone.label}</span>
+                  <span className="delivery-info-fee">£{shownZone.fee.toFixed(2)} delivery</span>
                 </div>
-                {zone.outOfArea && (
+                {shownZone.outOfArea && (
                   <div className="delivery-info-row" style={{ color: 'var(--accent-gold)', fontSize: 13, fontWeight: 600 }}>
                     <span>⚠ Outside usual delivery area — please confirm</span>
                   </div>
@@ -245,7 +321,7 @@ export default function DeliveryDetails({ onNavigate, onConfirm, t }) {
           onClick={handleConfirm}
           disabled={!canStart}
         >
-          {lookingUp ? 'Finding address…' : 'Start Order →'}
+          {lookingUp && !manual ? 'Finding address…' : 'Start Order →'}
         </button>
       </div>
     </div>
