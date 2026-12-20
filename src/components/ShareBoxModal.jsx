@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import NoteModal from './NoteModal.jsx'
+import { formatPrice } from '../utils/receiptFormatter.js'
 
 const DRINKS = [
   { id: 'coke',  nameEn: 'Coca-Cola'    },
@@ -6,9 +8,13 @@ const DRINKS = [
   { id: 'fanta', nameEn: 'Fanta Orange' },
 ]
 
-// Tally of selections, allowing duplicates (e.g. 2x Coke)
-export default function ShareBoxModal({ onConfirm, onCancel }) {
+// Tally of selections, allowing duplicates (e.g. 2x Coke). A note (incl. swaps)
+// can be added here too, or later from the basket.
+export default function ShareBoxModal({ item, onConfirm, onCancel }) {
   const [selected, setSelected] = useState([]) // array of drink IDs, can repeat
+  const [note, setNote]           = useState('')
+  const [notePrice, setNotePrice] = useState(0)
+  const [noteOpen, setNoteOpen]   = useState(false)
 
   function toggleDrink(drinkId) {
     // Allow selecting the same drink twice (e.g. 2x Coke)
@@ -36,8 +42,8 @@ export default function ShareBoxModal({ onConfirm, onCancel }) {
       const n = countOf(id)
       return n > 1 ? `${n}× ${name}` : name
     })
-    const note = drinks.join(', ')
-    onConfirm(note)
+    const key = [...selected].sort().join('-')   // same drinks → same line, so they stack
+    onConfirm({ drinks, key }, note, notePrice)
   }
 
   return (
@@ -68,6 +74,17 @@ export default function ShareBoxModal({ onConfirm, onCancel }) {
           })}
         </div>
 
+        <button
+          type="button"
+          className={`so-note-btn${note ? ' so-note-btn--set' : ''}`}
+          style={{ marginTop: 16, minHeight: 44 }}
+          onClick={() => setNoteOpen(true)}
+        >
+          {note
+            ? `${note}${notePrice > 0 ? ` · +${formatPrice(notePrice)}` : ''}`
+            : '＋ Add note 添加备注'}
+        </button>
+
         <div className="modal-btns" style={{ marginTop: 20 }}>
           <button className="modal-btn modal-btn--cancel" onClick={onCancel}>Cancel</button>
           <button
@@ -80,6 +97,17 @@ export default function ShareBoxModal({ onConfirm, onCancel }) {
           </button>
         </div>
       </div>
+      {noteOpen && (
+        <div onClick={e => e.stopPropagation()}>
+          <NoteModal
+            item={item}
+            currentNote={note}
+            currentNotePrice={notePrice}
+            onConfirm={(n, p) => { setNote(n); setNotePrice(p || 0); setNoteOpen(false) }}
+            onCancel={() => setNoteOpen(false)}
+          />
+        </div>
+      )}
     </div>
   )
 }

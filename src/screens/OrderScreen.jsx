@@ -16,6 +16,7 @@ import { useMenu }  from '../hooks/useMenu.js'
 import { useOrder } from '../hooks/useOrder.js'
 import { rememberCustomer } from '../utils/customers.js'
 import { swapsToLines } from '../utils/receiptFormatter.js'
+import { translateNoteToEn } from '../data/noteOptions.js'
 
 function Toast({ message, type }) {
   return <div className={`toast toast--${type}`}>{message}</div>
@@ -149,8 +150,19 @@ export default function OrderScreen({ onNavigate, onGoMenu, t, lang, settings, o
     showToast('Dish added', 'success')
   }
 
-  function handleShareBoxConfirm(drinkNote) {
-    order.addItem({ ...shareBoxItem, note: drinkNote })
+  // The drinks ride as breakdown lines under the box (like a set meal), so the
+  // note stays free for real notes and swaps. The line drops isShareBox, which
+  // made the receipt print every note as a small English drink line.
+  function handleShareBoxConfirm({ drinks, key }, note = '', notePrice = 0) {
+    const { isShareBox, ...box } = shareBoxItem
+    order.addItem({
+      ...box,
+      id:      `${box.id}-${key}${note ? `-${Date.now()}` : ''}`,   // a box with a note never merges
+      details: drinks.map(d => ({ text: `+ ${d}`, big: false })),
+      note,
+      noteEn:  translateNoteToEn(note),
+      notePrice,
+    })
     setShareBoxItem(null)
   }
 
@@ -343,6 +355,7 @@ export default function OrderScreen({ onNavigate, onGoMenu, t, lang, settings, o
 
       {shareBoxItem && (
         <ShareBoxModal
+          item={shareBoxItem}
           onConfirm={handleShareBoxConfirm}
           onCancel={() => setShareBoxItem(null)}
         />
